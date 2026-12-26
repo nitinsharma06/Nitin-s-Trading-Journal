@@ -3,9 +3,9 @@ import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/neon-http";
 import * as schema from "./schema.js";
 
-const databaseUrl = process.env.DATABASE_URL;
+const databaseUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
 if (!databaseUrl) {
-  throw new Error("Missing DATABASE_URL. Connect a Neon Postgres database before starting the journal.");
+  throw new Error("Missing DATABASE_URL or POSTGRES_URL. Connect a Neon Postgres database before starting the journal.");
 }
 
 export const db = drizzle(neon(databaseUrl), { schema });

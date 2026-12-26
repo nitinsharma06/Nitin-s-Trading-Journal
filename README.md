@@ -8,7 +8,7 @@ The application uses a single shared private access password (no public registra
 
 ## Local development
 
-Requirements: Node.js 22.x and npm. Set `DATABASE_URL` to a Neon Postgres connection string. For screenshot uploads outside Vercel, set `BLOB_READ_WRITE_TOKEN` for a private Vercel Blob store.
+Requirements: Node.js 22.x and npm. Set `DATABASE_URL` or `POSTGRES_URL` to a Neon Postgres connection string. The Vercel Neon integration supplies `POSTGRES_URL` automatically. For screenshot uploads outside Vercel, set `BLOB_READ_WRITE_TOKEN` for a private Vercel Blob store.
 
 ```bash
 npm install
@@ -19,7 +19,7 @@ The dashboard is served at `http://localhost:5173` and the API runs on port 3000
 
 ## Deploy to Vercel
 
-1. Create a Neon Postgres database and set its connection string as `DATABASE_URL` in the Vercel project's Production and Preview environments.
+1. Create and connect a Neon Postgres database. The Vercel Neon integration supplies `POSTGRES_URL`; for a manual connection, set `DATABASE_URL` in the Vercel project's Production and Preview environments.
 2. Create a **private** Vercel Blob store and connect it to this Vercel project. The Blob SDK uses Vercel's project OIDC credentials at runtime.
 3. Set `PRIVATE_ACCESS_PASSWORD` (at least 14 characters) and `SESSION_SECRET` (at least 32 random characters) in Vercel Environment Variables. Optionally set `AI_API_KEY`, `AI_BASE_URL`, and `AI_MODEL` for free-text coaching.
 4. Deploy. Vercel runs the Express app as a function and serves the Vite output from `public/`. The database tables are created automatically when the app first uses the API.
