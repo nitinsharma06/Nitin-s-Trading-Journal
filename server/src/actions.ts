@@ -1,8 +1,8 @@
-import { defineAction, z, type ActionsModule, type Ctx } from "./runtime";
+import { defineAction, z, type ActionsModule, type Ctx } from "./runtime.js";
 import { asc, desc, eq } from "drizzle-orm";
-import * as schema from "./schema";
-import { NOTION_TRADES } from "./notionTrades";
-import { NOTION_SCREENSHOTS } from "./notionScreenshots";
+import * as schema from "./schema.js";
+import { NOTION_TRADES } from "./notionTrades.js";
+import { NOTION_SCREENSHOTS } from "./notionScreenshots.js";
 
 const nullableNumber = z.number().finite().nullable().optional();
 const nullableText = (max: number) => z.string().trim().max(max).nullable().optional();
