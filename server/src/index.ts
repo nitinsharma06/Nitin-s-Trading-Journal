@@ -1,6 +1,6 @@
 import express from "express";
-import helmet from "helmet";
-import rateLimit from "express-rate-limit";
+import { default as helmet } from "helmet";
+import { rateLimit } from "express-rate-limit";
 import cookieParser from "cookie-parser";
 import jwt from "jsonwebtoken";
 import { timingSafeEqual } from "node:crypto";
@@ -57,7 +57,7 @@ app.post("/api/actions", authenticated, async (req, res) => {
       db: () => db,
       blobs: {
         put: async (key, bytes, options) => {
-          await putBlob(key, bytes, {
+          await putBlob(key, Buffer.from(bytes), {
             access: "private",
             addRandomSuffix: false,
             contentType: options.contentType,
