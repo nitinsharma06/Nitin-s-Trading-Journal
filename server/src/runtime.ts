@@ -1,9 +1,10 @@
 import { z } from "zod";
-import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
+import type { NeonHttpDatabase } from "drizzle-orm/neon-http";
+import type * as schema from "./schema";
 
 export { z };
 export type Ctx = {
-  db: <T extends Record<string, unknown> = Record<string, never>>() => BetterSQLite3Database<T>;
+  db: () => NeonHttpDatabase<typeof schema>;
   blobs: { put(key: string, bytes: Uint8Array, options: { contentType: string }): Promise<void>; getUrl(key: string): Promise<string>; delete(key: string): Promise<void> };
   inference: { complete(prompt: string, options: { system: string; schema: unknown; timeout_secs: number }): Promise<string> };
   invalidateQueries(): void;

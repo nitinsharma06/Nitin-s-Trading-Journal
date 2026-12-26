@@ -226,7 +226,7 @@ function parseChecklist(value: string | null): string[] | null {
 }
 
 async function loadSettings(ctx: Ctx) {
-  const db = ctx.db<typeof schema>();
+  const db = ctx.db();
   const rows = await db.select().from(schema.settings).where(eq(schema.settings.id, 1));
   const row = rows[0];
   if (row) return row;
@@ -258,7 +258,7 @@ export const Actions = {
       ),
     }),
     async handler(ctx, _args) {
-      const db = ctx.db<typeof schema>();
+      const db = ctx.db();
       const s = await loadSettings(ctx);
       const rows = await db
         .select()
@@ -350,7 +350,7 @@ export const Actions = {
     }),
     response: z.object({ ok: z.literal(true) }),
     async handler(ctx, args): Promise<{ ok: true }> {
-      const db = ctx.db<typeof schema>();
+      const db = ctx.db();
       await loadSettings(ctx);
       await db
         .update(schema.settings)
@@ -378,7 +378,7 @@ export const Actions = {
       skipped: z.number(),
     }),
     async handler(ctx, args) {
-      const db = ctx.db<typeof schema>();
+      const db = ctx.db();
       let imported = 0;
       const values = args.trades.map((t: z.infer<typeof tradeInput>) => ({
         ...toRow({
@@ -420,7 +420,7 @@ export const Actions = {
     request: tradeInput,
     response: z.object({ id: z.number() }),
     async handler(ctx, args) {
-      const db = ctx.db<typeof schema>();
+      const db = ctx.db();
       const [inserted] = await db
         .insert(schema.trades)
         .values({
@@ -441,7 +441,7 @@ export const Actions = {
     request: z.object({ id: z.number().int().positive(), trade: tradeInput }),
     response: z.object({ ok: z.literal(true) }),
     async handler(ctx, args): Promise<{ ok: true }> {
-      const db = ctx.db<typeof schema>();
+      const db = ctx.db();
       await db
         .update(schema.trades)
         .set(toRow(args.trade))
@@ -456,7 +456,7 @@ export const Actions = {
     request: z.object({ id: z.number().int().positive() }),
     response: z.object({ ok: z.literal(true) }),
     async handler(ctx, args): Promise<{ ok: true }> {
-      const db = ctx.db<typeof schema>();
+      const db = ctx.db();
       const rows = await db
         .select()
         .from(schema.trades)
@@ -483,7 +483,7 @@ export const Actions = {
       if (!args.mimeType.startsWith("image/")) {
         throw new Error("Screenshot must be an image file");
       }
-      const db = ctx.db<typeof schema>();
+      const db = ctx.db();
       const rows = await db
         .select()
         .from(schema.trades)
@@ -513,7 +513,7 @@ export const Actions = {
     request: z.object({ tradeId: z.number().int().positive() }),
     response: z.object({ ok: z.literal(true) }),
     async handler(ctx, args): Promise<{ ok: true }> {
-      const db = ctx.db<typeof schema>();
+      const db = ctx.db();
       const rows = await db
         .select()
         .from(schema.trades)
@@ -544,7 +544,7 @@ export const Actions = {
       totalTrades: z.number(),
     }),
     async handler(ctx) {
-      const db = ctx.db<typeof schema>();
+      const db = ctx.db();
       const filename = "Notion Trading Journal export";
       const batches = await db
         .select()
@@ -657,7 +657,7 @@ export const Actions = {
       planCount: z.number(),
     }),
     async handler(ctx) {
-      const db = ctx.db<typeof schema>();
+      const db = ctx.db();
       const rows = await db.select().from(schema.trades);
       const matched = rows.filter((r) =>
         mistakeSaysFollowedAllRules(r.mistake),
@@ -706,7 +706,7 @@ export const Actions = {
       untaggedAfter: z.number(),
     }),
     async handler(ctx) {
-      const db = ctx.db<typeof schema>();
+      const db = ctx.db();
       const rows = await db.select().from(schema.trades);
       let flashMatched = 0;
       let flashChanged = 0;
@@ -811,7 +811,7 @@ export const Actions = {
     request: z.object({ confirm: z.literal("DELETE ALL") }),
     response: z.object({ deleted: z.number() }),
     async handler(ctx, _args) {
-      const db = ctx.db<typeof schema>();
+      const db = ctx.db();
       const rows = await db.select().from(schema.trades);
       for (const r of rows) {
         if (r.screenshotBlobKey) {

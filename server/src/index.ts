@@ -4,13 +4,11 @@ import rateLimit from "express-rate-limit";
 import cookieParser from "cookie-parser";
 import jwt from "jsonwebtoken";
 import { timingSafeEqual } from "node:crypto";
-import { mkdir, readFile, writeFile, unlink } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { Readable } from "node:stream";
 import path from "node:path";
-import Database from "better-sqlite3";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import * as schema from "./schema.js";
+import { del as deleteBlob, get as getBlob, put as putBlob } from "@vercel/blob";
 import { Actions } from "./actions.js";
+import { db, ensureDatabase } from "./db.js";
 import type { Ctx } from "./runtime.js";
 
 const app = express();
@@ -22,21 +20,6 @@ if (isProduction && (!accessPassword || accessPassword.length < 14 || !sessionSe
   throw new Error("Set PRIVATE_ACCESS_PASSWORD (14+ chars) and SESSION_SECRET (32+ chars) before production start.");
 }
 const secret = sessionSecret || "local-development-only-secret-change-me";
-const dataDir = process.env.DATA_DIR || path.resolve("./data");
-const blobDir = path.join(dataDir, "blobs");
-await mkdir(blobDir, { recursive: true });
-const sqlite = new Database(path.join(dataDir, "journal.sqlite"));
-sqlite.pragma("journal_mode = WAL");
-sqlite.pragma("foreign_keys = ON");
-const db = drizzle(sqlite, { schema });
-
-// Create the exact schema represented by server/src/schema.ts on first boot.
-sqlite.exec(`
-CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY, firm_name TEXT NOT NULL DEFAULT 'The Funded Room', account_label TEXT NOT NULL DEFAULT '', starting_balance REAL, currency TEXT NOT NULL DEFAULT 'USD', daily_loss_pct REAL, max_drawdown_pct REAL, profit_target_pct REAL, max_lot_cap REAL DEFAULT 0.1, guard_daily_loss REAL DEFAULT 100, max_trades_per_day INTEGER DEFAULT 2, warn_friday_london INTEGER NOT NULL DEFAULT 1, warn_after_loss INTEGER NOT NULL DEFAULT 1, updated_at INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS trades (id INTEGER PRIMARY KEY AUTOINCREMENT, external_id TEXT, dedupe_key TEXT NOT NULL UNIQUE, symbol TEXT NOT NULL, direction TEXT NOT NULL, volume REAL, open_time INTEGER, close_time INTEGER NOT NULL, open_price REAL, close_price REAL, stop_loss REAL, take_profit REAL, net_pnl REAL NOT NULL, gross_pnl REAL, commission REAL, swap REAL, r_multiple REAL, setup TEXT, session TEXT, bias TEXT, followed_plan INTEGER, mistake TEXT, checklist TEXT, feel TEXT, notes TEXT, screenshot_blob_key TEXT, screenshot_link TEXT, source TEXT NOT NULL DEFAULT 'manual', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
-CREATE INDEX IF NOT EXISTS trades_close_time_idx ON trades(close_time);
-CREATE TABLE IF NOT EXISTS import_batches (id INTEGER PRIMARY KEY AUTOINCREMENT, filename TEXT NOT NULL, rows_total INTEGER NOT NULL, rows_imported INTEGER NOT NULL, rows_skipped INTEGER NOT NULL, created_at INTEGER NOT NULL);
-`);
 
 app.disable("x-powered-by");
 app.get("/health", (_req, res) => res.json({ ok: true }));
@@ -65,16 +48,23 @@ app.post("/api/logout", authenticated, (_req, res) => res.clearCookie("tj_sessio
 app.get("/api/session", authenticated, (_req, res) => res.json({ authenticated: true }));
 app.post("/api/actions", authenticated, async (req, res) => {
   try {
+    await ensureDatabase();
     const actionName = req.body?.action;
     const action = (Actions as Record<string, any>)[actionName];
     if (!action || typeof action.handler !== "function") return res.status(404).json({ error: "Unknown action" });
     const args = action.request.parse(req.body?.args ?? {});
     const ctx: Ctx = {
-      db: <T extends Record<string, unknown> = Record<string, never>>() => db as any,
+      db: () => db,
       blobs: {
-        put: async (key, bytes) => { const target = path.join(blobDir, path.basename(key)); await writeFile(target, bytes); },
-        getUrl: async (key) => `/api/blobs/${encodeURIComponent(path.basename(key))}`,
-        delete: async (key) => { try { await unlink(path.join(blobDir, path.basename(key))); } catch {} },
+        put: async (key, bytes, options) => {
+          await putBlob(key, bytes, {
+            access: "private",
+            addRandomSuffix: false,
+            contentType: options.contentType,
+          });
+        },
+        getUrl: async (key) => `/api/blobs?key=${encodeURIComponent(key)}`,
+        delete: async (key) => { await deleteBlob(key); },
       },
       inference: { complete: async (prompt, options) => {
         const endpoint = process.env.AI_BASE_URL || "https://api.openai.com/v1/chat/completions";
@@ -94,18 +84,24 @@ app.post("/api/actions", authenticated, async (req, res) => {
     res.status(400).json({ error: message });
   }
 });
-app.get("/api/blobs/:key", authenticated, async (req, res) => {
-  const rawKey = req.params.key;
-  const key = path.basename(Array.isArray(rawKey) ? rawKey[0] ?? "" : rawKey);
-  const file = path.join(blobDir, key);
-  if (!existsSync(file)) return res.sendStatus(404);
-  const ext = path.extname(key).toLowerCase();
-  const type = ext === ".webp" ? "image/webp" : ext === ".jpg" || ext === ".jpeg" ? "image/jpeg" : ext === ".gif" ? "image/gif" : "image/png";
-  res.type(type).send(await readFile(file));
+app.get("/api/blobs", authenticated, async (req, res) => {
+  const key = req.query.key;
+  if (typeof key !== "string" || !key.startsWith("screenshots/") || key.includes("..")) {
+    return res.status(400).json({ error: "Invalid screenshot key" });
+  }
+  const blob = await getBlob(key, { access: "private" });
+  if (!blob || blob.statusCode !== 200) return res.sendStatus(404);
+  res.setHeader("Content-Type", blob.blob.contentType);
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  Readable.from(blob.stream as AsyncIterable<Uint8Array>).pipe(res);
 });
-if (isProduction) app.use(express.static(path.resolve("client/dist")));
+if (isProduction) app.use(express.static(path.resolve("public")));
 app.get("*", (_req, res) => {
-  if (isProduction) return res.sendFile(path.resolve("client/dist/index.html"));
+  if (isProduction) return res.sendFile(path.resolve("public/index.html"));
   res.status(200).send("Trading Journal API is running. Start the Vite client separately in development.");
 });
-app.listen(port, "0.0.0.0", () => console.log(`Trading Journal listening on ${port}`));
+if (process.env.VERCEL !== "1") {
+  app.listen(port, "0.0.0.0", () => console.log(`Trading Journal listening on ${port}`));
+}
+
+export default app;

@@ -1,6 +1,6 @@
-# Trading Journal Dashboard — self-hosted migration
+# Trading Journal Dashboard
 
-This is a migration of the supplied Muse Spaces source to a self-hosted React + Express application. The existing dashboard, CSV importer, trade CRUD, screenshot attachment flow, account settings and Duke coaching UI are retained. Muse-specific RPC, blob, inference and build integrations are replaced with a private Express API, local persistent storage and configurable OpenAI-compatible inference.
+The dashboard uses a React/Vite frontend, an Express API, Neon Postgres for persistent journal data, and private Vercel Blob storage for screenshots.
 
 ## Private access
 
@@ -8,28 +8,25 @@ The application uses a single shared private access password (no public registra
 
 ## Local development
 
-Requirements: Node.js 20+ and npm.
+Requirements: Node.js 22.x and npm. Set `DATABASE_URL` to a Neon Postgres connection string. For screenshot uploads outside Vercel, set `BLOB_READ_WRITE_TOKEN` for a private Vercel Blob store.
 
 ```bash
-cp .env.example .env
-# Set PRIVATE_ACCESS_PASSWORD and SESSION_SECRET in .env
 npm install
 npm run dev
 ```
 
-In a second terminal run `npx vite --config vite.config.ts --host 0.0.0.0`. The API runs on port 3000 and Vite proxies `/api` to it. For a local-only default, the API accepts password `local-dev` only when `NODE_ENV` is not `production` and no password is configured.
+The dashboard is served at `http://localhost:5173` and the API runs on port 3000. In development, the API accepts `local-dev` only when `PRIVATE_ACCESS_PASSWORD` is unset.
 
-## Production
+## Deploy to Vercel
 
-The included `render.yaml` describes a single Render web service with a persistent disk. The Express server serves the Vite production build and API from one origin. Configure `PRIVATE_ACCESS_PASSWORD`, `SESSION_SECRET` and optionally `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL` in Render. Persistent disk is required because SQLite and screenshots are stored under `DATA_DIR`.
+1. Create a Neon Postgres database and set its connection string as `DATABASE_URL` in the Vercel project's Production and Preview environments.
+2. Create a **private** Vercel Blob store and connect it to this Vercel project. The Blob SDK uses Vercel's project OIDC credentials at runtime.
+3. Set `PRIVATE_ACCESS_PASSWORD` (at least 14 characters) and `SESSION_SECRET` (at least 32 random characters) in Vercel Environment Variables. Optionally set `AI_API_KEY`, `AI_BASE_URL`, and `AI_MODEL` for free-text coaching.
+4. Deploy. Vercel runs the Express app as a function and serves the Vite output from `public/`. The database tables are created automatically when the app first uses the API.
 
-The Render blueprint uses a paid persistent-disk service. A free ephemeral filesystem is not suitable for this app's database or uploaded screenshots.
+Node.js 22.x is pinned in `package.json`. The SQLite native module has been removed, so dependency installation no longer compiles `better-sqlite3`.
 
-Use Node.js 22.x for builds and deployment; `better-sqlite3` is a native module and currently does not build with Node.js 26. This project also runs a persistent Express server and stores SQLite data and screenshots on local disk, so Vercel's serverless runtime is not a suitable production host without migrating to a managed database and object storage. Deploy the current app using the included Render blueprint or another Node host with persistent disk.
-
-## Database and personal data
-
-A new SQLite database is created automatically on first start. The supplied source ZIP intentionally does not include the live database or personal screenshots, and its Notion seed files are empty placeholders. Import your own trade history from the dashboard's Sync tab after deployment. Back up the `data/` directory regularly.
+The Neon database starts empty. Existing local SQLite data is not copied automatically; export trades from the local dashboard before switching and import the CSV into the deployed app. The supplied Notion seed files are placeholders.
 
 ## Duke AI
 
