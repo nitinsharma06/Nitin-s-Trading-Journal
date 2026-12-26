@@ -25,6 +25,8 @@ The included `render.yaml` describes a single Render web service with a persiste
 
 The Render blueprint uses a paid persistent-disk service. A free ephemeral filesystem is not suitable for this app's database or uploaded screenshots.
 
+Use Node.js 22.x for builds and deployment; `better-sqlite3` is a native module and currently does not build with Node.js 26. This project also runs a persistent Express server and stores SQLite data and screenshots on local disk, so Vercel's serverless runtime is not a suitable production host without migrating to a managed database and object storage. Deploy the current app using the included Render blueprint or another Node host with persistent disk.
+
 ## Database and personal data
 
 A new SQLite database is created automatically on first start. The supplied source ZIP intentionally does not include the live database or personal screenshots, and its Notion seed files are empty placeholders. Import your own trade history from the dashboard's Sync tab after deployment. Back up the `data/` directory regularly.

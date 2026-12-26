@@ -34,6 +34,9 @@
   },
   "name": "trading-journal-dashboard",
   "private": true,
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "dev": "concurrently \"npm:dev:server\" \"npm:dev:client\"",
     "build": "vite build && npm run typecheck",
