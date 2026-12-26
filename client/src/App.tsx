@@ -338,7 +338,7 @@ export function App() {
         )}
 
         {view === "import" && (
-          <ImportView
+          <ImportView trades={trades}
             imports={imports}
             onDone={(msg) => {
               invalidate();
@@ -2873,6 +2873,7 @@ function TradeList(props: {
 
 function ImportView(props: {
   imports: { id: number; filename: string; rowsTotal: number; rowsImported: number; rowsSkipped: number; createdAt: string }[];
+  trades: Trade[];
   onDone: (msg: string) => void;
   onError: (msg: string) => void;
 }) {
@@ -2883,7 +2884,7 @@ function ImportView(props: {
   const [pnlIsNet, setPnlIsNet] = useState(true);
   const [pasteText, setPasteText] = useState("");
   const [showPaste, setShowPaste] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);   const shotRef = useRef<HTMLInputElement>(null);   const [shotBusy, setShotBusy] = useState(false);   const [shotProgress, setShotProgress] = useState("");   const [shotFailures, setShotFailures] = useState<string[]>([]);   const handleBulkScreenshots = async (files: FileList | null) => {     if (!files || files.length === 0) return;     setShotBusy(true);     setShotFailures([]);     const byExternalId = new Map(props.trades.filter((t) => t.externalId).map((t) => [t.externalId as string, t]));     let attached = 0;     let skipped = 0;     const failures: string[] = [];     const list = Array.from(files);     let index = 0;     const worker = async () => {       while (index < list.length) {         const file = list[index++];         const key = file.name.replace(/\.[^.]+$/, "");         const trade = byExternalId.get(key);         if (!trade || trade.screenshotUrl) {           skipped++;         } else {           try {             const dataBase64 = await new Promise<string>((resolve, reject) => {               const reader = new FileReader();               reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");               reader.onerror = () => reject(new Error("Could not read file"));               reader.readAsDataURL(file);             });             await api.uploadScreenshot({ tradeId: trade.id, dataBase64, mimeType: file.type || "image/png" });             attached++;           } catch (error) {             failures.push(file.name + ": " + (error instanceof Error ? error.message : "Upload failed"));           }         }         setShotProgress("Processed " + (attached + skipped + failures.length) + " of " + list.length + " · " + attached + " attached · " + skipped + " skipped · " + failures.length + " failed");       }     };     await Promise.all([worker(), worker(), worker()]);     setShotFailures(failures);     setShotBusy(false);     props.onDone("Attached " + attached + " screenshots (" + skipped + " skipped, " + failures.length + " failed)");   };
 
   const loadText = (text: string, name: string) => {
     const parsed = parseCsv(text);
@@ -3174,7 +3175,7 @@ function ImportView(props: {
         </Panel>
       )}
 
-      {props.imports.length > 0 && (
+      <Panel title="Bulk screenshots"> <p className="text-sm text-[var(--dim)]">Select screenshot files named notion-&lt;pageId&gt;.png. Each file attaches to the trade whose external ID matches the filename. Trades that already have a screenshot are skipped.</p> <input ref={shotRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { void handleBulkScreenshots(e.target.files); e.target.value = ""; }} /> <button type="button" disabled={shotBusy} onClick={() => shotRef.current?.click()} className="mt-3 rounded-lg bg-[var(--accent)] px-5 py-3 font-bold text-[var(--on-accent)] disabled:opacity-50">{shotBusy ? "Uploading screenshots…" : "Choose screenshot files"}</button> {shotProgress && <p className="mt-3 text-sm">{shotProgress}</p>} {shotFailures.length > 0 && (<ul className="mt-2 text-sm text-[var(--loss)]">{shotFailures.map((f) => (<li key={f}>{f}</li>))}</ul>)} </Panel> {props.imports.length > 0 && (
         <Panel title="Sync history">
           <ul className="flex flex-col">
             {props.imports.map((b) => (
