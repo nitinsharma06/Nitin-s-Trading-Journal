@@ -1,5 +1,6 @@
 {
   "framework": "express",
+  "installCommand": "npm install --omit=peer",
   "buildCommand": "npm run build",
   "functions": {
     "index.ts": {
