@@ -2884,7 +2884,7 @@ function ImportView(props: {
   const [pnlIsNet, setPnlIsNet] = useState(true);
   const [pasteText, setPasteText] = useState("");
   const [showPaste, setShowPaste] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);   const shotRef = useRef<HTMLInputElement>(null);   const [shotBusy, setShotBusy] = useState(false);   const [shotProgress, setShotProgress] = useState("");   const [shotFailures, setShotFailures] = useState<string[]>([]);   const handleBulkScreenshots = async (files: FileList | null) => {     if (!files || files.length === 0) return;     setShotBusy(true);     setShotFailures([]);     const byExternalId = new Map(props.trades.filter((t) => t.externalId).map((t) => [t.externalId as string, t]));     let attached = 0;     let skipped = 0;     const failures: string[] = [];     const list = Array.from(files);     let index = 0;     const worker = async () => {       while (index < list.length) {         const file = list[index++];         const key = file.name.replace(/\.[^.]+$/, "");         const trade = byExternalId.get(key);         if (!trade || trade.screenshotUrl) {           skipped++;         } else {           try {             const dataBase64 = await new Promise<string>((resolve, reject) => {               const reader = new FileReader();               reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");               reader.onerror = () => reject(new Error("Could not read file"));               reader.readAsDataURL(file);             });             await api.uploadScreenshot({ tradeId: trade.id, dataBase64, mimeType: file.type || "image/png" });             attached++;           } catch (error) {             failures.push(file.name + ": " + (error instanceof Error ? error.message : "Upload failed"));           }         }         setShotProgress("Processed " + (attached + skipped + failures.length) + " of " + list.length + " · " + attached + " attached · " + skipped + " skipped · " + failures.length + " failed");       }     };     await Promise.all([worker(), worker(), worker()]);     setShotFailures(failures);     setShotBusy(false);     props.onDone("Attached " + attached + " screenshots (" + skipped + " skipped, " + failures.length + " failed)");   };
+  const fileRef = useRef<HTMLInputElement>(null);   const shotRef = useRef<HTMLInputElement>(null);    const [shotBusy, setShotBusy] = useState(false);   const [shotProgress, setShotProgress] = useState("");   const [shotFailures, setShotFailures] = useState<string[]>([]);   const handleBulkScreenshots = async (files: FileList | null) => {     if (!files || files.length === 0) return;     setShotBusy(true);     setShotFailures([]);     const byExternalId = new Map(props.trades.filter((t) => t.externalId).map((t) => [t.externalId as string, t]));     let attached = 0;     let skipped = 0;     const failures: string[] = [];     const list = Array.from(files);     let index = 0;     const worker = async () => {       while (index < list.length) {         const file = list[index++];         const key = file.name.replace(/\.[^.]+$/, "");         const trade = byExternalId.get(key);         if (!trade || trade.screenshotUrl) {           skipped++;         } else {           try {             const dataBase64 = await new Promise<string>((resolve, reject) => {               const reader = new FileReader();               reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");               reader.onerror = () => reject(new Error("Could not read file"));               reader.readAsDataURL(file);             });             await api.uploadScreenshot({ tradeId: trade.id, dataBase64, mimeType: file.type || "image/png" });             attached++;           } catch (error) {             failures.push(file.name + ": " + (error instanceof Error ? error.message : "Upload failed"));           }         }         setShotProgress("Processed " + (attached + skipped + failures.length) + " of " + list.length + " · " + attached + " attached · " + skipped + " skipped · " + failures.length + " failed");       }     };     await Promise.all([worker(), worker(), worker()]);     setShotFailures(failures);     setShotBusy(false);     props.onDone("Attached " + attached + " screenshots (" + skipped + " skipped, " + failures.length + " failed)");   };
 
   const loadText = (text: string, name: string) => {
     const parsed = parseCsv(text);
@@ -3598,10 +3598,10 @@ function TradeSheet(props: {
     t ? t.checklist : [],
   );
   const [notes, setNotes] = useState(t?.notes ?? "");
-  const [screenshotLink, setScreenshotLink] = useState(t?.screenshotLink ?? "");
+  const [screenshotLink] = useState(t?.screenshotLink ?? "");   const [pendingShot, setPendingShot] = useState<File | null>(null);   const [pendingShotUrl, setPendingShotUrl] = useState("");   const [createdTradeId, setCreatedTradeId] = useState<number | null>(null);
   const [formError, setFormError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const shotRef = useRef<HTMLInputElement>(null);
+  const shotRef = useRef<HTMLInputElement>(null); const pickShot = (file: File | undefined) => { if (!file) return; if (!file.type.startsWith("image/")) { setFormError("Please choose an image file for the screenshot."); return; } if (file.size > 15000000) { setFormError("Screenshot is too large. Please choose an image under 15 MB."); return; } setFormError(""); if (pendingShotUrl) URL.revokeObjectURL(pendingShotUrl); setPendingShot(file); setPendingShotUrl(URL.createObjectURL(file)); }; const clearPendingShot = () => { setPendingShot(null); if (pendingShotUrl) URL.revokeObjectURL(pendingShotUrl); setPendingShotUrl(""); if (shotRef.current) shotRef.current.value = ""; }; const uploadShotFile = async (tradeId: number, file: File) => { const dataUrl = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(new Error("Could not read the selected screenshot.")); reader.readAsDataURL(file); }); await api.uploadScreenshot({ tradeId, dataBase64: dataUrl.split(",")[1] ?? "", mimeType: file.type || "image/png" }); };
 
   const parseOpt = (v: string): number | null => {
     const n = Number(v);
@@ -3645,10 +3645,10 @@ function TradeSheet(props: {
     mutationFn: async () => {
       const payload = buildPayload();
       if (t) {
-        await api.updateTrade({ id: t.id, trade: payload });
+        await api.updateTrade({ id: t.id, trade: payload }); if (pendingShot) { try { await uploadShotFile(t.id, pendingShot); } catch (e) { props.onChanged(); throw new Error(`Trade saved, but screenshot upload failed: ${e instanceof Error ? e.message : "unknown error"}. Press Save again to retry attaching it.`); } }
         return "Trade updated.";
       }
-      await api.addTrade(payload);
+      const targetId = createdTradeId ?? (await api.addTrade(payload)).id; if (createdTradeId === null) setCreatedTradeId(targetId); else await api.updateTrade({ id: targetId, trade: payload }); if (pendingShot) { try { await uploadShotFile(targetId, pendingShot); } catch (e) { props.onChanged(); throw new Error(`Trade saved, but screenshot upload failed: ${e instanceof Error ? e.message : "unknown error"}. Press Save again to retry attaching it without creating a duplicate trade.`); } }
       return "Trade added to your journal.";
     },
     onSuccess: (msg) => props.onSaved(msg),
@@ -3661,26 +3661,8 @@ function TradeSheet(props: {
     onError: (err) => props.onError(`Couldn't delete: ${err.message}`),
   });
 
-  const uploadShot = useMutation({
-    mutationFn: async (file: File) => {
-      if (!t) throw new Error("Save the trade first");
-      const mimeType = file.type;
-      const dataBase64 = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
-        reader.onerror = () => reject(new Error("Could not read image"));
-        reader.readAsDataURL(file);
-      });
-      return api.uploadScreenshot({ tradeId: t.id, dataBase64, mimeType });
-    },
-    onSuccess: () => {
-      props.onChanged();
-      props.onError("Screenshot attached. Reopen the trade to view it.");
-    },
-    onError: (err) => props.onError(`Screenshot upload failed: ${err.message}`),
-  });
-
-  const removeShot = useMutation({
+  
+    const removeShot = useMutation({
     mutationFn: () => api.removeScreenshot({ tradeId: t?.id ?? 0 }),
     onSuccess: () => {
       props.onChanged();
@@ -4081,17 +4063,6 @@ function TradeSheet(props: {
             />
           </label>
 
-          <label className={labelClass}>
-            Screenshot link (TradingView snapshot etc.)
-            <input
-              aria-label="Screenshot link"
-              className={inputClass}
-              value={screenshotLink}
-              onChange={(e) => setScreenshotLink(e.target.value)}
-              name="screenshotLink"
-              placeholder="https://…"
-            />
-          </label>
           {screenshotLink.trim() && (
             <a
               href={screenshotLink.trim()}
@@ -4099,18 +4070,18 @@ function TradeSheet(props: {
               rel="noreferrer"
               className="text-sm font-semibold text-[var(--highlight)] underline underline-offset-4"
             >
-              Open screenshot link
+              Open existing screenshot link
             </a>
           )}
 
-          {t && (
+          {(t || true) && (
             <div>
               <p className="text-xs font-semibold text-[var(--dim)]">Chart screenshot</p>
-              {t.screenshotUrl ? (
+              {t?.screenshotUrl && !pendingShot ? (
                 <div className="mt-2">
                   <img
-                    src={t.screenshotUrl}
-                    alt={`Chart screenshot for ${t.symbol} trade`}
+                    src={t?.screenshotUrl}
+                    alt="Chart screenshot"
                     className="w-full rounded-lg border border-[var(--border)]"
                   />
                   <button
@@ -4122,7 +4093,7 @@ function TradeSheet(props: {
                   </button>
                 </div>
               ) : (
-                <p className="mt-1 text-xs text-[var(--dim)]">No screenshot attached yet.</p>
+                {pendingShot ? (<div className="mt-2"><img src={pendingShotUrl} alt="Selected screenshot preview" className="w-full rounded-lg border border-[var(--border)]" /><p className="mt-1 break-all text-xs text-[var(--dim)]">{pendingShot.name} ({Math.max(1, Math.round(pendingShot.size / 1024))} KB) - uploads when you save.</p><button type="button" onClick={clearPendingShot} className="mt-1 text-sm font-semibold text-[var(--loss)]">Remove selected screenshot</button></div>) : (<p className="mt-1 text-xs text-[var(--dim)]">No screenshot attached yet. Upload an image and it will be saved with this trade.</p>)}
               )}
               <input
                 ref={shotRef}
@@ -4132,18 +4103,18 @@ function TradeSheet(props: {
                 className="hidden"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
-                  if (file) uploadShot.mutate(file);
+                  pickShot(file);
                   e.target.value = "";
                 }}
               />
               <button
                 type="button"
-                disabled={uploadShot.isPending}
+                disabled={save.isPending}
                 onClick={() => shotRef.current?.click()}
                 className="mt-2 flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-4 py-2.5 text-sm font-semibold disabled:opacity-50"
               >
                 <ImagePlus size={16} />
-                {uploadShot.isPending ? "Uploading…" : t.screenshotUrl ? "Replace screenshot" : "Attach screenshot"}
+                {pendingShot ? "Change screenshot" : t?.screenshotUrl ? "Replace screenshot" : "Upload screenshot"}
               </button>
             </div>
           )}
