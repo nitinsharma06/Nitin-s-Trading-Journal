@@ -4093,7 +4093,7 @@ function TradeSheet(props: {
                   </button>
                 </div>
               ) : (
-                {pendingShot ? (<div className="mt-2"><img src={pendingShotUrl} alt="Selected screenshot preview" className="w-full rounded-lg border border-[var(--border)]" /><p className="mt-1 break-all text-xs text-[var(--dim)]">{pendingShot.name} ({Math.max(1, Math.round(pendingShot.size / 1024))} KB) - uploads when you save.</p><button type="button" onClick={clearPendingShot} className="mt-1 text-sm font-semibold text-[var(--loss)]">Remove selected screenshot</button></div>) : (<p className="mt-1 text-xs text-[var(--dim)]">No screenshot attached yet. Upload an image and it will be saved with this trade.</p>)}
+                pendingShot ? (<div className="mt-2"><img src={pendingShotUrl} alt="Selected screenshot preview" className="w-full rounded-lg border border-[var(--border)]" /><p className="mt-1 break-all text-xs text-[var(--dim)]">{pendingShot.name} ({Math.max(1, Math.round(pendingShot.size / 1024))} KB) - uploads when you save.</p><button type="button" onClick={clearPendingShot} className="mt-1 text-sm font-semibold text-[var(--loss)]">Remove selected screenshot</button></div>) : (<p className="mt-1 text-xs text-[var(--dim)]">No screenshot attached yet. Upload an image and it will be saved with this trade.</p>)
               )}
               <input
                 ref={shotRef}
